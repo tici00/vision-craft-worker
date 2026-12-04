@@ -21,9 +21,9 @@ O worker mantém os endpoints legados e agora também possui um fluxo assíncron
 
 ### Ainda não é produção
 
-- persistência dos jobs fora da memória do processo;
-- armazenamento persistente dos vídeos e cortes;
-- recuperação automática de jobs após reinício do worker;
+- persistência opcional dos jobs em arquivos JSON quando `WORKER_DATA_DIR` aponta para um volume persistente;
+- armazenamento dos arquivos de saída em `WORKER_DATA_DIR/outputs` quando configurado;
+- recuperação automática de jobs interrompidos no startup quando `WORKER_DATA_DIR` está em um volume persistente;
 - fila distribuída/concurrency control;
 - limpeza programada de resultados;
 - transcrição, análise multimodal e seleção inteligente dentro do worker.
@@ -131,8 +131,12 @@ Repete somente os cortes que falharam no job.
 
 Continua disponível para compatibilidade com a integração atual. Recebe o vídeo diretamente via multipart e mantém o comportamento síncrono anterior.
 
-## Limitações importantes
+## Persistência opcional em disco
 
-O armazenamento dos jobs ainda é em memória. Um reinício do processo perde o estado dos jobs em andamento. Por isso, o Vision Craft ainda não deve migrar para `/render-jobs` em produção até que a persistência e o armazenamento definitivo estejam integrados.
+O worker agora aceita `WORKER_DATA_DIR`. Quando essa variável aponta para um volume persistente montado no host (por exemplo, um Render Persistent Disk montado em `/var/data`), os registros JSON dos jobs são gravados em `WORKER_DATA_DIR/jobs` e os arquivos gerados ficam em `WORKER_DATA_DIR/outputs`. No startup, jobs que estavam em `queued`, `downloading` ou `rendering` são re-enfileirados; cortes já concluídos são mantidos e não são renderizados novamente.
+
+Sem `WORKER_DATA_DIR`, o worker preserva o comportamento anterior: estado e arquivos ficam em armazenamento efêmero. O endpoint `/health` informa `persistence.enabled`, mas isso apenas confirma que o diretório configurado está acessível; o operador ainda precisa garantir que o caminho corresponda a um volume persistente real no provedor de hospedagem.
+
+A URL assinada da origem é persistida junto ao job e pode expirar durante uma reinicialização. Nesse caso, o job falha com erro de download; a aplicação principal deve recriar a URL assinada e reenviar o lote. Os arquivos de saída concluídos permanecem no volume persistente.
 
 O `videoUrl` precisa ser acessível pelo worker. Para produção, a integração deve fornecer uma URL temporária/assinada do armazenamento privado do Vision Craft, e não uma URL pública permanente.

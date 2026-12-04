@@ -3,7 +3,8 @@ import path from "node:path";
 import { v4 as uuid } from "uuid";
 import { downloadVideo } from "./download.js";
 import { renderClip } from "./ffmpeg.js";
-import { findJob, saveJob, updateJob } from "./job-store.js";
+import { findJob, listJobs, saveJob, updateJob } from "./job-store.js";
+import { getJobTempDir, getOutputDir } from "./storage-paths.js";
 
 type ClipInput = { start: number; end: number; name?: string };
 type ClipStatus = ClipInput & { id: string; status: 'queued' | 'rendering' | 'completed' | 'failed'; url?: string; error?: string };
@@ -18,11 +19,12 @@ type RenderJob = {
   createdAt: string;
   updatedAt: string;
   clips: ClipStatus[];
+  sourceUrl: string;
+  publicBaseUrl: string;
   error?: string;
 };
 
-const sourceUrls = new Map<string, string>();
-const tempDir = process.env.TEMP_DIR || '/tmp/vision-craft';
+
 
 // The worker is intentionally single-job at a time. FFmpeg is CPU-heavy and
 // running several long renders concurrently on a small instance causes severe
@@ -72,10 +74,11 @@ export function createRenderJob(videoUrl: string, clips: ClipInput[], protocol: 
     failed: 0,
     createdAt: now,
     updatedAt: now,
-    clips: clips.map((clip) => ({ ...clip, id: uuid(), status: 'queued' }))
+    clips: clips.map((clip) => ({ ...clip, id: uuid(), status: 'queued' })),
+    sourceUrl: videoUrl,
+    publicBaseUrl: `${protocol}://${host}`,
   };
 
-  sourceUrls.set(id, videoUrl);
   saveJob(job);
   console.log(`[render-job] queued id=${id} clips=${clips.length}`);
   enqueueRenderJob(job, videoUrl, protocol, host);
@@ -84,8 +87,8 @@ export function createRenderJob(videoUrl: string, clips: ClipInput[], protocol: 
 
 export function retryFailedClips(jobId: string, protocol: string, host: string) {
   const job = findJob<RenderJob>(jobId);
-  const videoUrl = sourceUrls.get(jobId);
-  if (!job || !videoUrl) throw new Error('Job não encontrado ou fonte indisponível.');
+  if (!job || !job.sourceUrl) throw new Error('Job não encontrado ou fonte indisponível.');
+  const videoUrl = job.sourceUrl;
 
   const failed = job.clips.filter((clip) => clip.status === 'failed');
   if (failed.length === 0) throw new Error('O job não possui cortes com falha para repetir.');
@@ -103,8 +106,8 @@ export function retryFailedClips(jobId: string, protocol: string, host: string) 
 }
 
 async function processRenderJob(job: RenderJob, videoUrl: string, protocol: string, host: string) {
-  const jobDir = path.join(tempDir, 'jobs', job.id);
-  const outputDir = path.join(tempDir, 'outputs');
+  const jobDir = getJobTempDir(job.id);
+  const outputDir = getOutputDir();
   const startedAt = Date.now();
 
   try {
@@ -160,4 +163,25 @@ async function processRenderJob(job: RenderJob, videoUrl: string, protocol: stri
   } finally {
     await fs.rm(jobDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/** Re-queue interrupted jobs after a process restart when durable storage is enabled. */
+export function resumeInterruptedRenderJobs() {
+  const jobs = listJobs<RenderJob>();
+  let resumed = 0;
+  for (const job of jobs) {
+    if (!['queued', 'downloading', 'rendering'].includes(job.status)) continue;
+    if (!job.sourceUrl || !job.publicBaseUrl) continue;
+    for (const clip of job.clips) {
+      if (clip.status === 'rendering') clip.status = 'queued';
+    }
+    job.status = 'queued';
+    job.error = undefined;
+    updateProgress(job);
+    const parsed = new URL(job.publicBaseUrl);
+    enqueueRenderJob(job, job.sourceUrl, parsed.protocol.replace(':', ''), parsed.host);
+    resumed += 1;
+  }
+  if (resumed) console.log(`[render-job] resumed ${resumed} interrupted job(s)`);
+  return resumed;
 }
