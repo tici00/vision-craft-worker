@@ -107,6 +107,7 @@ export function retryFailedClips(jobId: string, protocol: string, host: string) 
 
 async function processRenderJob(job: RenderJob, videoUrl: string, protocol: string, host: string) {
   const jobDir = getJobTempDir(job.id);
+  const outputDir = getOutputDir();
   const startedAt = Date.now();
 
   try {
