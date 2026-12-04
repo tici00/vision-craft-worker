@@ -24,6 +24,12 @@ const storage = multer.diskStorage({
 
 const upload = multer({ storage, limits: { fileSize: maxUploadMb * 1024 * 1024 } });
 
+function publicJob(job: ReturnType<typeof getRenderJob>) {
+  if (!job) return null;
+  const { sourceUrl: _sourceUrl, publicBaseUrl: _publicBaseUrl, ...safe } = job;
+  return safe;
+}
+
 router.post("/extract-audio", requireWorkerToken, upload.single("video"), async (req, res) => {
   if (!req.file) return res.status(400).json({ ok: false, error: "Envie o arquivo no campo multipart 'video'." });
   try {
@@ -44,7 +50,7 @@ router.post("/render-jobs", requireWorkerToken, async (req, res) => {
   try {
     const { videoUrl, clips } = req.body || {};
     const job = createRenderJob(videoUrl, clips, req.protocol, req.get("host") || "");
-    return res.status(202).json({ ok: true, jobId: job.id, job });
+    return res.status(202).json({ ok: true, jobId: job.id, job: publicJob(job) });
   } catch (error) {
     return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : "Falha ao criar job de renderização" });
   }
@@ -54,7 +60,7 @@ router.get("/render-jobs/:id", requireWorkerToken, (req, res) => {
   const jobId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
   const job = getRenderJob(jobId);
   if (!job) return res.status(404).json({ ok: false, error: "Job não encontrado." });
-  return res.json({ ok: true, job });
+  return res.json({ ok: true, job: publicJob(job) });
 });
 
 router.post("/render-jobs/:id/retry", requireWorkerToken, (req, res) => {
