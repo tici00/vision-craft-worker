@@ -1,0 +1,24 @@
+services:
+  - type: web
+    name: vision-craft-worker
+    runtime: docker
+    plan: starter
+    region: ohio
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    autoDeploy: true
+    disk:
+      name: vision-craft-worker-data
+      mountPath: /var/data
+      sizeGB: 10
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PORT
+        value: "10000"
+      - key: TEMP_DIR
+        value: /tmp/vision-craft
+      - key: WORKER_DATA_DIR
+        value: /var/data
+      - key: VIDEO_WORKER_TOKEN
+        sync: false
