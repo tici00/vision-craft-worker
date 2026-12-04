@@ -87,6 +87,19 @@ export function createRenderJob(videoUrl: string, clips: ClipInput[], protocol: 
  * Retries failed clips. The trusted app may provide a freshly signed source URL
  * so a job recovered after a worker restart does not reuse an expired URL.
  */
+export function normalizeRefreshedSourceUrl(value: string) {
+  let parsed: URL;
+  try {
+    parsed = new URL(value);
+  } catch {
+    throw new Error('A URL atualizada do vídeo é inválida.');
+  }
+  if (parsed.protocol !== 'https:') {
+    throw new Error('A URL atualizada do vídeo precisa usar HTTPS.');
+  }
+  return parsed.toString();
+}
+
 export function retryFailedClips(
   jobId: string,
   protocol: string,
@@ -97,16 +110,7 @@ export function retryFailedClips(
   if (!job || !job.sourceUrl) throw new Error('Job não encontrado ou fonte indisponível.');
 
   if (refreshedSourceUrl !== undefined) {
-    let parsed: URL;
-    try {
-      parsed = new URL(refreshedSourceUrl);
-    } catch {
-      throw new Error('A URL atualizada do vídeo é inválida.');
-    }
-    if (parsed.protocol !== 'https:') {
-      throw new Error('A URL atualizada do vídeo precisa usar HTTPS.');
-    }
-    job.sourceUrl = parsed.toString();
+    job.sourceUrl = normalizeRefreshedSourceUrl(refreshedSourceUrl);
   }
 
   const failed = job.clips.filter((clip) => clip.status === 'failed');
