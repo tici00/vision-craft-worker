@@ -6,7 +6,6 @@ import { v4 as uuid } from "uuid";
 import { requireWorkerToken } from "../services/auth.js";
 import { extractAudio, extractVideoFrames, renderClip } from "../services/ffmpeg.js";
 import { downloadVideo } from "../services/download.js";
-import { getJobTempDir } from "../services/storage-paths.js";
 import { createRenderJob, getRenderJob, retryFailedClips } from "../services/render-job.js";
 import { getOutputDir, getUploadDir, getJobTempDir } from "../services/storage-paths.js";
 
