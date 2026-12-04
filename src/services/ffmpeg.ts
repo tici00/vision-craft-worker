@@ -122,3 +122,38 @@ export async function renderClip(input: string, output: string, start: number, e
     throw new Error("FFmpeg terminou sem produzir um arquivo de vídeo válido.");
   }
 }
+
+
+/** Extract a bounded set of representative JPEG frames for visual analysis. */
+export async function extractVideoFrames(
+  input: string,
+  outputDir: string,
+  intervalSeconds: number,
+  maxFrames: number,
+) {
+  if (!Number.isFinite(intervalSeconds) || intervalSeconds < 5 || intervalSeconds > 300) {
+    throw new Error("O intervalo de amostragem deve ficar entre 5 e 300 segundos.");
+  }
+  if (!Number.isInteger(maxFrames) || maxFrames < 1 || maxFrames > 48) {
+    throw new Error("A quantidade de frames deve ficar entre 1 e 48.");
+  }
+
+  await fs.mkdir(outputDir, { recursive: true });
+  const pattern = path.join(outputDir, `vision-frame-${Date.now()}-%04d.jpg`);
+  await run("ffmpeg", [
+    "-y", "-i", input,
+    "-vf", `fps=1/${intervalSeconds},scale='min(960,iw)':-2`,
+    "-frames:v", String(maxFrames),
+    "-q:v", "4",
+    pattern,
+  ]);
+
+  const prefix = path.basename(pattern).replace("%04d", "");
+  const files = (await fs.readdir(outputDir))
+    .filter((name) => name.startsWith(prefix) && name.endsWith(".jpg"))
+    .sort();
+  return files.map((name, index) => ({
+    fileName: name,
+    timestampSeconds: index * intervalSeconds,
+  }));
+}
