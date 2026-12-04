@@ -131,9 +131,10 @@ export async function extractVideoFrames(
   outputDir: string,
   intervalSeconds: number,
   maxFrames: number,
+  timeoutMs = FFMPEG_TIMEOUT_MS,
 ) {
-  if (!Number.isFinite(intervalSeconds) || intervalSeconds < 5 || intervalSeconds > 300) {
-    throw new Error("O intervalo de amostragem deve ficar entre 5 e 300 segundos.");
+  if (!Number.isFinite(intervalSeconds) || intervalSeconds < 5 || intervalSeconds > 3600) {
+    throw new Error("O intervalo de amostragem deve ficar entre 5 e 3600 segundos.");
   }
   if (!Number.isInteger(maxFrames) || maxFrames < 1 || maxFrames > 48) {
     throw new Error("A quantidade de frames deve ficar entre 1 e 48.");
@@ -147,7 +148,7 @@ export async function extractVideoFrames(
     "-frames:v", String(maxFrames),
     "-q:v", "4",
     pattern,
-  ]);
+  ], timeoutMs);
 
   const prefix = path.basename(pattern).replace("%04d", "");
   const files = (await fs.readdir(outputDir))
