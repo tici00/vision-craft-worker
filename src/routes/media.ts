@@ -8,6 +8,7 @@ import { extractAudio, extractVideoFrames, renderClip } from "../services/ffmpeg
 import { downloadVideo } from "../services/download.js";
 import { createRenderJob, getRenderJob, retryFailedClips } from "../services/render-job.js";
 import { getOutputDir, getUploadDir, getJobTempDir } from "../services/storage-paths.js";
+import { createVisionFrameJob, getVisionFrameJob, readVisionFrameJobFrames } from "../services/vision-frame-job.js";
 
 const router = Router();
 const maxUploadMb = Number(process.env.MAX_UPLOAD_MB || 2048);
@@ -71,6 +72,37 @@ router.post("/render-jobs/:id/retry", requireWorkerToken, (req, res) => {
     return res.status(202).json({ ok: true, jobId: job.id, job: publicJob(job) });
   } catch (error) {
     return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : "Falha ao repetir os cortes" });
+  }
+});
+
+router.post("/frame-jobs", requireWorkerToken, (req, res) => {
+  try {
+    const videoUrl = typeof req.body?.videoUrl === "string" ? req.body.videoUrl : "";
+    const intervalSeconds = Number(req.body?.intervalSeconds ?? 30);
+    const maxFrames = Number(req.body?.maxFrames ?? 24);
+    const job = createVisionFrameJob(videoUrl, intervalSeconds, maxFrames);
+    const { sourceUrl: _sourceUrl, ...safe } = job;
+    return res.status(202).json({ ok: true, jobId: job.id, job: safe });
+  } catch (error) {
+    return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : "Falha ao criar job visual." });
+  }
+});
+
+router.get("/frame-jobs/:id", requireWorkerToken, (req, res) => {
+  const jobId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const job = getVisionFrameJob(jobId);
+  if (!job) return res.status(404).json({ ok: false, error: "Job visual não encontrado." });
+  const { sourceUrl: _sourceUrl, ...safe } = job;
+  return res.json({ ok: true, job: safe });
+});
+
+router.get("/frame-jobs/:id/frames", requireWorkerToken, async (req, res) => {
+  const jobId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  try {
+    const frames = await readVisionFrameJobFrames(jobId);
+    return res.json({ ok: true, frames });
+  } catch (error) {
+    return res.status(409).json({ ok: false, error: error instanceof Error ? error.message : "Frames indisponíveis." });
   }
 });
 
