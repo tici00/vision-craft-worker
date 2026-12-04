@@ -77,7 +77,7 @@ router.post("/render-clips", requireWorkerToken, upload.single("video"), async (
     return res.status(400).json({ ok: false, error: "O campo 'clips' precisa conter JSON válido." });
   }
   try {
-    const outputDir = path.join(tempDir, "outputs");
+    const outputDir = getOutputDir();
     await fs.mkdir(outputDir, { recursive: true });
     const results = [];
     for (const [index, clip] of clips.entries()) {
