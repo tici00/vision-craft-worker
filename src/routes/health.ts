@@ -1,5 +1,6 @@
 import { Router } from "express";
 import { getFfmpegVersion } from "../services/ffmpeg.js";
+import { getPersistenceStatus } from "../services/storage-paths.js";
 
 const router = Router();
 
@@ -10,6 +11,7 @@ router.get("/", async (_req, res) => {
       ok: true,
       service: "vision-craft-worker",
       ffmpeg: ffmpegVersion,
+      persistence: getPersistenceStatus(),
       timestamp: new Date().toISOString()
     });
   } catch (error) {
