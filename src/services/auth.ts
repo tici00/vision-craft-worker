@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import type { NextFunction, Request, Response } from "express";
 
 export function requireWorkerToken(req: Request, res: Response, next: NextFunction) {
@@ -11,7 +12,13 @@ export function requireWorkerToken(req: Request, res: Response, next: NextFuncti
     });
   }
 
-  if (!received || received !== expected) {
+  const expectedBytes = Buffer.from(expected, "utf8");
+  const receivedBytes = Buffer.from(received ?? "", "utf8");
+  const valid =
+    receivedBytes.length === expectedBytes.length &&
+    timingSafeEqual(receivedBytes, expectedBytes);
+
+  if (!valid) {
     return res.status(401).json({
       ok: false,
       error: "Token do worker inválido."
