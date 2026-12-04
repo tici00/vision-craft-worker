@@ -1,6 +1,5 @@
 import "dotenv/config";
 import express from "express";
-import path from "node:path";
 import fs from "node:fs/promises";
 import healthRouter from "./routes/health.js";
 import mediaRouter from "./routes/media.js";
