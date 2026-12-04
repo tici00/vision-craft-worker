@@ -6,14 +6,14 @@ import { v4 as uuid } from "uuid";
 import { requireWorkerToken } from "../services/auth.js";
 import { extractAudio, renderClip } from "../services/ffmpeg.js";
 import { createRenderJob, getRenderJob, retryFailedClips } from "../services/render-job.js";
+import { getOutputDir, getUploadDir } from "../services/storage-paths.js";
 
 const router = Router();
-const tempDir = process.env.TEMP_DIR || "/tmp/vision-craft";
 const maxUploadMb = Number(process.env.MAX_UPLOAD_MB || 2048);
 
 const storage = multer.diskStorage({
   destination: async (_req, _file, cb) => {
-    const uploadDir = path.join(tempDir, "uploads");
+    const uploadDir = getUploadDir();
     await fs.mkdir(uploadDir, { recursive: true });
     cb(null, uploadDir);
   },
@@ -27,7 +27,7 @@ const upload = multer({ storage, limits: { fileSize: maxUploadMb * 1024 * 1024 }
 router.post("/extract-audio", requireWorkerToken, upload.single("video"), async (req, res) => {
   if (!req.file) return res.status(400).json({ ok: false, error: "Envie o arquivo no campo multipart 'video'." });
   try {
-    const outputDir = path.join(tempDir, "outputs");
+    const outputDir = getOutputDir();
     await fs.mkdir(outputDir, { recursive: true });
     const id = uuid();
     const outputFile = path.join(outputDir, `${id}.mp3`);
