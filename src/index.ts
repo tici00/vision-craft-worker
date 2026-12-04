@@ -5,6 +5,7 @@ import healthRouter from "./routes/health.js";
 import mediaRouter from "./routes/media.js";
 import { getOutputDir } from "./services/storage-paths.js";
 import { resumeInterruptedRenderJobs } from "./services/render-job.js";
+import { resumeInterruptedVisionFrameJobs } from "./services/vision-frame-job.js";
 
 const app = express();
 const port = Number(process.env.PORT || 10000);
@@ -19,6 +20,7 @@ app.use("/media", express.static(getOutputDir()));
 app.use("/", mediaRouter);
 
 resumeInterruptedRenderJobs();
+resumeInterruptedVisionFrameJobs();
 
 app.listen(port, "0.0.0.0", () => {
   console.log(`Vision Craft Worker rodando na porta ${port}`);
