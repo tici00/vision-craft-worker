@@ -8,7 +8,7 @@ import { extractAudio, extractVideoFrames, renderClip } from "../services/ffmpeg
 import { downloadVideo } from "../services/download.js";
 import { getJobTempDir } from "../services/storage-paths.js";
 import { createRenderJob, getRenderJob, retryFailedClips } from "../services/render-job.js";
-import { getOutputDir, getUploadDir } from "../services/storage-paths.js";
+import { getOutputDir, getUploadDir, getJobTempDir } from "../services/storage-paths.js";
 
 const router = Router();
 const maxUploadMb = Number(process.env.MAX_UPLOAD_MB || 2048);
@@ -86,13 +86,14 @@ router.post("/extract-frames", requireWorkerToken, async (req, res) => {
   try {
     const sourceFile = await downloadVideo(videoUrl, jobDir);
     const outputDir = getOutputDir();
-    const frames = await extractVideoFrames(sourceFile, outputDir, intervalSeconds, maxFrames);
+    const frames = await extractVideoFrames(sourceFile, jobDir, intervalSeconds, maxFrames);
     return res.json({
       ok: true,
-      frames: frames.map((frame) => ({
+      frames: await Promise.all(frames.map(async (frame) => ({
         timestampSeconds: frame.timestampSeconds,
-        url: `${req.protocol}://${req.get("host")}/media/${encodeURIComponent(frame.fileName)}`,
-      })),
+        mimeType: "image/jpeg",
+        data: (await fs.readFile(path.join(jobDir, frame.fileName))).toString("base64"),
+      }))),
     });
   } catch (error) {
     return res.status(500).json({
