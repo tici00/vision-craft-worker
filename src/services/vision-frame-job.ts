@@ -3,7 +3,7 @@ import path from "node:path";
 import { v4 as uuid } from "uuid";
 import { downloadVideo } from "./download.js";
 import { extractVideoFrames } from "./ffmpeg.js";
-import { findJob, listJobs, saveJob, updateJob } from "./job-store.js";
+import { deleteJob, findJob, listJobs, saveJob, updateJob } from "./job-store.js";
 import { getWorkerDataDir } from "./job-store.js";
 
 export type VisionFrameJob = {
@@ -137,4 +137,29 @@ export function resumeInterruptedVisionFrameJobs() {
   }
   if (resumed) console.log(`[vision-job] resumed ${resumed} interrupted job(s)`);
   return resumed;
+}
+
+/**
+ * Remove terminal visual jobs after a bounded retention period so persistent
+ * disks do not grow forever. Active jobs are never removed by this cleanup.
+ */
+export async function cleanupExpiredVisionFrameJobs() {
+  const configuredDays = Number(process.env.VISION_FRAME_JOB_RETENTION_DAYS || 7);
+  const retentionDays = Number.isFinite(configuredDays) && configuredDays >= 1
+    ? Math.min(configuredDays, 90)
+    : 7;
+  const cutoff = Date.now() - retentionDays * 24 * 60 * 60 * 1000;
+  let removed = 0;
+
+  for (const job of listJobs<VisionFrameJob>()) {
+    if (job.kind !== "vision_frames" || !["completed", "failed"].includes(job.status)) continue;
+    const updatedAt = Date.parse(job.updatedAt);
+    if (!Number.isFinite(updatedAt) || updatedAt >= cutoff) continue;
+    await fs.rm(jobDirectory(job.id), { recursive: true, force: true });
+    deleteJob(job.id);
+    removed += 1;
+  }
+
+  if (removed) console.log(`[vision-job] cleaned ${removed} expired job(s); retention=${retentionDays}d`);
+  return removed;
 }
