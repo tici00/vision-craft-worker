@@ -45,8 +45,8 @@ export function getVisionFrameJob(id: string) {
 export function createVisionFrameJob(videoUrl: string, intervalSeconds: number, maxFrames: number, requestKey?: string) {
   if (!videoUrl) throw new Error("Informe videoUrl.");
   if (!getWorkerDataDir()) throw new Error("A análise visual assíncrona exige WORKER_DATA_DIR em disco persistente.");
-  if (!Number.isFinite(intervalSeconds) || intervalSeconds < 5 || intervalSeconds > 300) {
-    throw new Error("O intervalo de amostragem deve ficar entre 5 e 300 segundos.");
+  if (!Number.isFinite(intervalSeconds) || intervalSeconds < 5 || intervalSeconds > 3600) {
+    throw new Error("O intervalo de amostragem deve ficar entre 5 e 3600 segundos.");
   }
   if (!Number.isInteger(maxFrames) || maxFrames < 1 || maxFrames > 48) {
     throw new Error("A quantidade de frames deve ficar entre 1 e 48.");
@@ -96,7 +96,12 @@ async function processJob(job: VisionFrameJob) {
       if (!stat.isFile() || stat.size === 0) throw new Error("source ausente");
     } catch {
       await fs.rm(sourceFile, { force: true }).catch(() => {});
-      const downloaded = await downloadVideo(job.sourceUrl, directory);
+      const visionDownloadTimeoutMs = Number(process.env.VISION_DOWNLOAD_TIMEOUT_MS || 60 * 60 * 1000);
+      const visionMaxRemoteVideoMb = Number(process.env.VISION_MAX_REMOTE_VIDEO_MB || 8192);
+      const downloaded = await downloadVideo(job.sourceUrl, directory, {
+        timeoutMs: Number.isFinite(visionDownloadTimeoutMs) && visionDownloadTimeoutMs > 0 ? visionDownloadTimeoutMs : 60 * 60 * 1000,
+        maxMb: Number.isFinite(visionMaxRemoteVideoMb) && visionMaxRemoteVideoMb > 0 ? visionMaxRemoteVideoMb : 8192,
+      });
       await fs.rename(downloaded, sourceFile);
     }
 
@@ -105,7 +110,14 @@ async function processJob(job: VisionFrameJob) {
     touch(job);
     await fs.rm(framesDirectory, { recursive: true, force: true });
     await fs.mkdir(framesDirectory, { recursive: true });
-    const frames = await extractVideoFrames(sourceFile, framesDirectory, job.intervalSeconds, job.maxFrames);
+    const visionFfmpegTimeoutMs = Number(process.env.VISION_FFMPEG_TIMEOUT_MS || 60 * 60 * 1000);
+    const frames = await extractVideoFrames(
+      sourceFile,
+      framesDirectory,
+      job.intervalSeconds,
+      job.maxFrames,
+      Number.isFinite(visionFfmpegTimeoutMs) && visionFfmpegTimeoutMs > 0 ? visionFfmpegTimeoutMs : 60 * 60 * 1000,
+    );
     if (frames.length === 0) throw new Error("Nenhum frame foi extraído do vídeo.");
 
     job.frames = frames;
