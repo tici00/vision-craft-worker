@@ -67,7 +67,14 @@ router.get("/render-jobs/:id", requireWorkerToken, (req, res) => {
 router.post("/render-jobs/:id/retry", requireWorkerToken, (req, res) => {
   try {
     const jobId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
-    const job = retryFailedClips(jobId, req.protocol, req.get("host") || "");
+    const refreshedSourceUrl =
+      typeof req.body?.videoUrl === "string" ? req.body.videoUrl : undefined;
+    const job = retryFailedClips(
+      jobId,
+      req.protocol,
+      req.get("host") || "",
+      refreshedSourceUrl,
+    );
     return res.status(202).json({ ok: true, jobId: job.id, job: publicJob(job) });
   } catch (error) {
     return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : "Falha ao repetir os cortes" });
