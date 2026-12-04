@@ -143,7 +143,7 @@ export async function extractVideoFrames(
   const pattern = path.join(outputDir, `vision-frame-${Date.now()}-%04d.jpg`);
   await run("ffmpeg", [
     "-y", "-i", input,
-    "-vf", `fps=1/${intervalSeconds},scale='min(960,iw)':-2`,
+    "-vf", `fps=1/${intervalSeconds},scale='min(640,iw)':-2`,
     "-frames:v", String(maxFrames),
     "-q:v", "4",
     pattern,
