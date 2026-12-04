@@ -8,6 +8,7 @@ import { getWorkerDataDir } from "./job-store.js";
 
 export type VisionFrameJob = {
   id: string;
+  kind: "vision_frames";
   status: "queued" | "downloading" | "extracting" | "completed" | "failed";
   progress: number;
   intervalSeconds: number;
@@ -53,6 +54,7 @@ export function createVisionFrameJob(videoUrl: string, intervalSeconds: number, 
   const now = new Date().toISOString();
   const job: VisionFrameJob = {
     id: uuid(),
+    kind: "vision_frames",
     status: "queued",
     progress: 0,
     intervalSeconds,
@@ -125,7 +127,7 @@ export function resumeInterruptedVisionFrameJobs() {
   const jobs = listJobs<VisionFrameJob>();
   let resumed = 0;
   for (const job of jobs) {
-    if (!["queued", "downloading", "extracting"].includes(job.status)) continue;
+    if (job.kind !== "vision_frames" || !["queued", "downloading", "extracting"].includes(job.status)) continue;
     job.status = "queued";
     job.progress = 0;
     job.error = undefined;
