@@ -67,7 +67,7 @@ router.post("/render-jobs/:id/retry", requireWorkerToken, (req, res) => {
   try {
     const jobId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
     const job = retryFailedClips(jobId, req.protocol, req.get("host") || "");
-    return res.status(202).json({ ok: true, jobId: job.id, job });
+    return res.status(202).json({ ok: true, jobId: job.id, job: publicJob(job) });
   } catch (error) {
     return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : "Falha ao repetir os cortes" });
   }
@@ -78,7 +78,7 @@ router.post("/render-clips", requireWorkerToken, upload.single("video"), async (
   let clips: Array<{ start: number; end: number; name?: string }>;
   try {
     clips = JSON.parse(String(req.body.clips || "[]"));
-    if (!Array.isArray(clips) || clips.length === 0) return res.status(400).json({ ok: false, error: "Informe pelo menos um corte em 'clips'." });
+    if (!Array.isArray(clips) || clips.length === 0) return res.status(400).json({ ok: false, error: "Informe pelo menos um corte em 'clips'. " });
   } catch {
     return res.status(400).json({ ok: false, error: "O campo 'clips' precisa conter JSON válido." });
   }
