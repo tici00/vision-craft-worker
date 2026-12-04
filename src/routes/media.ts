@@ -4,7 +4,9 @@ import fs from "node:fs/promises";
 import path from "node:path";
 import { v4 as uuid } from "uuid";
 import { requireWorkerToken } from "../services/auth.js";
-import { extractAudio, renderClip } from "../services/ffmpeg.js";
+import { extractAudio, extractVideoFrames, renderClip } from "../services/ffmpeg.js";
+import { downloadVideo } from "../services/download.js";
+import { getJobTempDir } from "../services/storage-paths.js";
 import { createRenderJob, getRenderJob, retryFailedClips } from "../services/render-job.js";
 import { getOutputDir, getUploadDir } from "../services/storage-paths.js";
 
@@ -70,6 +72,35 @@ router.post("/render-jobs/:id/retry", requireWorkerToken, (req, res) => {
     return res.status(202).json({ ok: true, jobId: job.id, job: publicJob(job) });
   } catch (error) {
     return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : "Falha ao repetir os cortes" });
+  }
+});
+
+router.post("/extract-frames", requireWorkerToken, async (req, res) => {
+  const videoUrl = typeof req.body?.videoUrl === "string" ? req.body.videoUrl : "";
+  const intervalSeconds = Number(req.body?.intervalSeconds ?? 30);
+  const maxFrames = Number(req.body?.maxFrames ?? 24);
+  if (!videoUrl) return res.status(400).json({ ok: false, error: "Informe videoUrl." });
+
+  const taskId = uuid();
+  const jobDir = getJobTempDir(`frames-${taskId}`);
+  try {
+    const sourceFile = await downloadVideo(videoUrl, jobDir);
+    const outputDir = getOutputDir();
+    const frames = await extractVideoFrames(sourceFile, outputDir, intervalSeconds, maxFrames);
+    return res.json({
+      ok: true,
+      frames: frames.map((frame) => ({
+        timestampSeconds: frame.timestampSeconds,
+        url: `${req.protocol}://${req.get("host")}/media/${encodeURIComponent(frame.fileName)}`,
+      })),
+    });
+  } catch (error) {
+    return res.status(500).json({
+      ok: false,
+      error: error instanceof Error ? error.message : "Falha ao extrair frames do vídeo.",
+    });
+  } finally {
+    await fs.rm(jobDir, { recursive: true, force: true }).catch(() => {});
   }
 });
 
