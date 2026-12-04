@@ -15,6 +15,7 @@ export type VisionFrameJob = {
   maxFrames: number;
   frames: Array<{ fileName: string; timestampSeconds: number }>;
   sourceUrl: string;
+  requestKey?: string;
   createdAt: string;
   updatedAt: string;
   error?: string;
@@ -41,7 +42,7 @@ export function getVisionFrameJob(id: string) {
   return findJob<VisionFrameJob>(id);
 }
 
-export function createVisionFrameJob(videoUrl: string, intervalSeconds: number, maxFrames: number) {
+export function createVisionFrameJob(videoUrl: string, intervalSeconds: number, maxFrames: number, requestKey?: string) {
   if (!videoUrl) throw new Error("Informe videoUrl.");
   if (!getWorkerDataDir()) throw new Error("A análise visual assíncrona exige WORKER_DATA_DIR em disco persistente.");
   if (!Number.isFinite(intervalSeconds) || intervalSeconds < 5 || intervalSeconds > 300) {
@@ -49,6 +50,13 @@ export function createVisionFrameJob(videoUrl: string, intervalSeconds: number, 
   }
   if (!Number.isInteger(maxFrames) || maxFrames < 1 || maxFrames > 48) {
     throw new Error("A quantidade de frames deve ficar entre 1 e 48.");
+  }
+
+  if (requestKey) {
+    const existing = listJobs<VisionFrameJob>().find(
+      (item) => item.kind === "vision_frames" && item.requestKey === requestKey,
+    );
+    if (existing) return existing;
   }
 
   const now = new Date().toISOString();
@@ -61,6 +69,7 @@ export function createVisionFrameJob(videoUrl: string, intervalSeconds: number, 
     maxFrames,
     frames: [],
     sourceUrl: videoUrl,
+    ...(requestKey ? { requestKey } : {}),
     createdAt: now,
     updatedAt: now,
   };
