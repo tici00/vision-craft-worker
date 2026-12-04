@@ -9,7 +9,24 @@ function tail(value: string, max = MAX_STDERR_CHARS) {
   return value.length <= max ? value : value.slice(-max);
 }
 
-function run(command: string, args: string[], timeoutMs = FFMPEG_TIMEOUT_MS) {
+// Render and visual jobs share this process-wide queue so their FFmpeg
+// processes cannot compete for CPU on the same worker instance.
+let ffmpegQueue = Promise.resolve();
+
+function run(command: string, args: string[], timeoutMs = FFMPEG_TIMEOUT_MS): Promise<void> {
+  const queuedAt = Date.now();
+  const task = ffmpegQueue
+    .catch(() => {})
+    .then(() => {
+      const waitMs = Date.now() - queuedAt;
+      if (waitMs > 1000) console.log("[ffmpeg] shared slot wait=" + Math.round(waitMs / 1000) + "s");
+      return runNow(command, args, timeoutMs);
+    });
+  ffmpegQueue = task.catch(() => {});
+  return task;
+}
+
+function runNow(command: string, args: string[], timeoutMs = FFMPEG_TIMEOUT_MS) {
   return new Promise<void>((resolve, reject) => {
     const startedAt = Date.now();
     const child = spawn(command, args, { stdio: ["ignore", "pipe", "pipe"] });
@@ -131,9 +148,10 @@ export async function extractVideoFrames(
   outputDir: string,
   intervalSeconds: number,
   maxFrames: number,
+  timeoutMs = FFMPEG_TIMEOUT_MS,
 ) {
-  if (!Number.isFinite(intervalSeconds) || intervalSeconds < 5 || intervalSeconds > 300) {
-    throw new Error("O intervalo de amostragem deve ficar entre 5 e 300 segundos.");
+  if (!Number.isFinite(intervalSeconds) || intervalSeconds < 5 || intervalSeconds > 3600) {
+    throw new Error("O intervalo de amostragem deve ficar entre 5 e 3600 segundos.");
   }
   if (!Number.isInteger(maxFrames) || maxFrames < 1 || maxFrames > 48) {
     throw new Error("A quantidade de frames deve ficar entre 1 e 48.");
@@ -147,7 +165,7 @@ export async function extractVideoFrames(
     "-frames:v", String(maxFrames),
     "-q:v", "4",
     pattern,
-  ]);
+  ], timeoutMs);
 
   const prefix = path.basename(pattern).replace("%04d", "");
   const files = (await fs.readdir(outputDir))

@@ -15,12 +15,18 @@ function validateRemoteUrl(value: string) {
   return url;
 }
 
-export async function downloadVideo(urlValue: string, destinationDir: string) {
+export async function downloadVideo(
+  urlValue: string,
+  destinationDir: string,
+  options: { timeoutMs?: number; maxMb?: number } = {},
+) {
   const url = validateRemoteUrl(urlValue);
   await fsPromises.mkdir(destinationDir, { recursive: true });
   const destination = path.join(destinationDir, `${uuid()}-source`);
+  const timeoutMs = options.timeoutMs ?? DEFAULT_TIMEOUT_MS;
+  const maxMb = options.maxMb ?? DEFAULT_MAX_MB;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), DEFAULT_TIMEOUT_MS);
+  const timeout = setTimeout(() => controller.abort(), timeoutMs);
   const startedAt = Date.now();
 
   try {
@@ -28,11 +34,11 @@ export async function downloadVideo(urlValue: string, destinationDir: string) {
     const response = await fetch(url, { signal: controller.signal, redirect: "follow" });
     if (!response.ok || !response.body) throw new Error(`Falha ao baixar o vídeo (HTTP ${response.status}).`);
 
-    const maxBytes = DEFAULT_MAX_MB * 1024 * 1024;
+    const maxBytes = maxMb * 1024 * 1024;
     const contentLengthHeader = response.headers.get("content-length");
     const contentLength = contentLengthHeader ? Number(contentLengthHeader) : 0;
     if (Number.isFinite(contentLength) && contentLength > maxBytes) {
-      throw new Error(`O vídeo excede o limite remoto de ${DEFAULT_MAX_MB} MB.`);
+      throw new Error(`O vídeo excede o limite remoto de ${maxMb} MB.`);
     }
 
     let received = 0;

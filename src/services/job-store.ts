@@ -57,6 +57,14 @@ export function listJobs<T>() {
   return [...jobs.values()] as T[];
 }
 
+export function deleteJob(id: string) {
+  jobs.delete(id);
+  if (jobsDir) {
+    try { fs.rmSync(path.join(jobsDir, `${id}.json`), { force: true }); }
+    catch (error) { console.error(`[job-store] could not delete ${id}: ${error instanceof Error ? error.message : String(error)}`); }
+  }
+}
+
 export function getPersistenceStatus() {
   return { enabled: Boolean(jobsDir), directory: dataDir };
 }
