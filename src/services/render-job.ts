@@ -24,8 +24,6 @@ type RenderJob = {
   error?: string;
 };
 
-
-
 // The worker is intentionally single-job at a time. FFmpeg is CPU-heavy and
 // running several long renders concurrently on a small instance causes severe
 // contention and makes otherwise healthy jobs appear stuck.
@@ -85,10 +83,31 @@ export function createRenderJob(videoUrl: string, clips: ClipInput[], protocol: 
   return job;
 }
 
-export function retryFailedClips(jobId: string, protocol: string, host: string) {
+/**
+ * Retries failed clips. The trusted app may provide a freshly signed source URL
+ * so a job recovered after a worker restart does not reuse an expired URL.
+ */
+export function retryFailedClips(
+  jobId: string,
+  protocol: string,
+  host: string,
+  refreshedSourceUrl?: string,
+) {
   const job = findJob<RenderJob>(jobId);
   if (!job || !job.sourceUrl) throw new Error('Job não encontrado ou fonte indisponível.');
-  const videoUrl = job.sourceUrl;
+
+  if (refreshedSourceUrl !== undefined) {
+    let parsed: URL;
+    try {
+      parsed = new URL(refreshedSourceUrl);
+    } catch {
+      throw new Error('A URL atualizada do vídeo é inválida.');
+    }
+    if (parsed.protocol !== 'https:') {
+      throw new Error('A URL atualizada do vídeo precisa usar HTTPS.');
+    }
+    job.sourceUrl = parsed.toString();
+  }
 
   const failed = job.clips.filter((clip) => clip.status === 'failed');
   if (failed.length === 0) throw new Error('O job não possui cortes com falha para repetir.');
@@ -100,8 +119,8 @@ export function retryFailedClips(jobId: string, protocol: string, host: string) 
   job.error = undefined;
   job.status = 'queued';
   updateProgress(job);
-  console.log(`[render-job] retry queued id=${jobId} clips=${failed.length}`);
-  enqueueRenderJob(job, videoUrl, protocol, host);
+  console.log(`[render-job] retry queued id=${jobId} clips=${failed.length} sourceRefreshed=${refreshedSourceUrl !== undefined}`);
+  enqueueRenderJob(job, job.sourceUrl, protocol, host);
   return job;
 }
 
