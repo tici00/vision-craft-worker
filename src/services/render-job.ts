@@ -3,7 +3,8 @@ import path from "node:path";
 import { v4 as uuid } from "uuid";
 import { downloadVideo } from "./download.js";
 import { renderClip } from "./ffmpeg.js";
-import { findJob, listJobs, saveJob, updateJob, getWorkerDataDir } from "./job-store.js";
+import { findJob, listJobs, saveJob, updateJob } from "./job-store.js";
+import { getJobTempDir, getOutputDir } from "./storage-paths.js";
 
 type ClipInput = { start: number; end: number; name?: string };
 type ClipStatus = ClipInput & { id: string; status: 'queued' | 'rendering' | 'completed' | 'failed'; url?: string; error?: string };
@@ -23,8 +24,7 @@ type RenderJob = {
   error?: string;
 };
 
-const tempDir = process.env.TEMP_DIR || '/tmp/vision-craft';
-const outputDir = path.join(getWorkerDataDir() ?? tempDir, 'outputs');
+
 
 // The worker is intentionally single-job at a time. FFmpeg is CPU-heavy and
 // running several long renders concurrently on a small instance causes severe
@@ -106,7 +106,7 @@ export function retryFailedClips(jobId: string, protocol: string, host: string) 
 }
 
 async function processRenderJob(job: RenderJob, videoUrl: string, protocol: string, host: string) {
-  const jobDir = path.join(tempDir, 'jobs', job.id);
+  const jobDir = getJobTempDir(job.id);
   const startedAt = Date.now();
 
   try {
