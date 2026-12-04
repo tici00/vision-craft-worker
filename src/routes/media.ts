@@ -80,7 +80,8 @@ router.post("/frame-jobs", requireWorkerToken, (req, res) => {
     const videoUrl = typeof req.body?.videoUrl === "string" ? req.body.videoUrl : "";
     const intervalSeconds = Number(req.body?.intervalSeconds ?? 30);
     const maxFrames = Number(req.body?.maxFrames ?? 24);
-    const job = createVisionFrameJob(videoUrl, intervalSeconds, maxFrames);
+    const requestKey = typeof req.body?.requestKey === "string" ? req.body.requestKey.slice(0, 200) : undefined;
+    const job = createVisionFrameJob(videoUrl, intervalSeconds, maxFrames, requestKey);
     const { sourceUrl: _sourceUrl, ...safe } = job;
     return res.status(202).json({ ok: true, jobId: job.id, job: safe });
   } catch (error) {
