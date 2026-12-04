@@ -85,7 +85,6 @@ router.post("/extract-frames", requireWorkerToken, async (req, res) => {
   const jobDir = getJobTempDir(`frames-${taskId}`);
   try {
     const sourceFile = await downloadVideo(videoUrl, jobDir);
-    const outputDir = getOutputDir();
     const frames = await extractVideoFrames(sourceFile, jobDir, intervalSeconds, maxFrames);
     return res.json({
       ok: true,
