@@ -56,10 +56,13 @@ if [[ ! -f "$ENV_FILE" ]]; then
     echo "O token precisa ter pelo menos 32 caracteres. Execute novamente."
     exit 1
   fi
-  printf 'VIDEO_WORKER_TOKEN=%s\n' "$WORKER_TOKEN" | sudo tee "$ENV_FILE" >/dev/null
+  TEMP_ENV_FILE="${ENV_FILE}.tmp"
+  sudo install -m 600 -o root -g root /dev/null "$TEMP_ENV_FILE"
+  printf 'VIDEO_WORKER_TOKEN=%s\n' "$WORKER_TOKEN" | sudo tee "$TEMP_ENV_FILE" >/dev/null
   unset WORKER_TOKEN
-  sudo chmod 600 "$ENV_FILE"
-  sudo chown root:root "$ENV_FILE"
+  sudo chown root:root "$TEMP_ENV_FILE"
+  sudo chmod 600 "$TEMP_ENV_FILE"
+  sudo mv -f "$TEMP_ENV_FILE" "$ENV_FILE"
 else
   echo "==> Mantendo o arquivo de ambiente existente (segredos não serão sobrescritos)"
 fi
