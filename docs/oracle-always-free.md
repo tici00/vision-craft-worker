@@ -18,7 +18,7 @@ Na região home, o limite Ampere A1 Always Free é de até 2 OCPUs e 12 GB de RA
 
 O armazenamento em bloco Always Free é de 200 GB no total, somando volumes de boot e volumes anexados. A imagem da instância cria um volume de boot que consome parte desse limite. Não crie discos, IPs, balanceadores ou outros recursos sem conferir a indicação Always Free-eligible e o custo estimado.
 
-A disponibilidade de Ampere A1 pode variar. Se aparecer "Out of host capacity", aguarde ou tente outro Availability Domain da mesma região home. Não faça upgrade para contornar a falta de capacidade.
+A disponibilidade de Ampere A1 pode variar. Se aparecer `Out of host capacity`, aguarde e tente novamente mais tarde. Só tente outro Availability Domain se a região home realmente oferecer outro domínio; São Paulo (Brazil East) apresenta apenas AD-1, então não há um segundo domínio nessa região para alternar. Não mude a região home nem faça upgrade para contornar a falta de capacidade.
 
 A Oracle pode recuperar instâncias Always Free consideradas ociosas segundo os critérios publicados para um período de sete dias. Portanto, Always Free não é uma garantia de SLA.
 
