@@ -40,6 +40,7 @@ if [[ -d "$APP_DIR/.git" ]]; then
   git -C "$APP_DIR" pull --ff-only origin "$BRANCH"
 else
   sudo rm -rf "$APP_DIR"
+  sudo install -d -m 0750 -o "$USER" -g "$USER" "$APP_DIR"
   git clone --branch "$BRANCH" --depth 1 "$REPO_URL" "$APP_DIR"
 fi
 
