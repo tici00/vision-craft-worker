@@ -5,6 +5,7 @@ import { downloadVideo } from "./download.js";
 import { renderClip } from "./ffmpeg.js";
 import { findJob, listJobs, saveJob, updateJob } from "./job-store.js";
 import { getJobTempDir, getOutputDir } from "./storage-paths.js";
+import { enqueueWorkerTask } from "./task-queue.js";
 
 type ClipInput = { start: number; end: number; name?: string };
 type ClipStatus = ClipInput & { id: string; status: 'queued' | 'rendering' | 'completed' | 'failed'; url?: string; error?: string };
@@ -24,11 +25,6 @@ type RenderJob = {
   error?: string;
 };
 
-// The worker is intentionally single-job at a time. FFmpeg is CPU-heavy and
-// running several long renders concurrently on a small instance causes severe
-// contention and makes otherwise healthy jobs appear stuck.
-let renderQueue = Promise.resolve();
-
 function publicMediaUrl(protocol: string, host: string, id: string) {
   return `${protocol}://${host}/media/${id}.mp4`;
 }
@@ -42,9 +38,7 @@ function updateProgress(job: RenderJob) {
 }
 
 function enqueueRenderJob(job: RenderJob, videoUrl: string, protocol: string, host: string) {
-  renderQueue = renderQueue
-    .catch(() => {})
-    .then(() => processRenderJob(job, videoUrl, protocol, host));
+  void enqueueWorkerTask(() => processRenderJob(job, videoUrl, protocol, host));
 }
 
 export function getRenderJob(id: string) {
