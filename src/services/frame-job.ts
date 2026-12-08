@@ -10,6 +10,7 @@ type FrameJobStatus = "queued" | "downloading" | "extracting" | "completed" | "f
 type FrameRecord = { fileName: string; timestampSeconds: number };
 type FrameJob = {
   id: string;
+  kind: "frame";
   requestKey: string;
   sourceUrl: string;
   status: FrameJobStatus;
@@ -64,12 +65,12 @@ export function createFrameJob(
     throw new Error("A quantidade máxima deve ficar entre 1 e 12 frames.");
   }
 
-  const existing = listJobs<FrameJob>().find((item) => item.requestKey === requestKey && item.status !== "failed");
+  const existing = listJobs<FrameJob>().find((item) => item.kind === "frame" && item.requestKey === requestKey && item.status !== "failed");
   if (existing) return existing;
 
   const now = new Date().toISOString();
   const job: FrameJob = {
-    id: uuid(), requestKey, sourceUrl: parsed.toString(), status: "queued", progress: 0,
+    id: uuid(), kind: "frame", requestKey, sourceUrl: parsed.toString(), status: "queued", progress: 0,
     intervalSeconds, maxFrames, createdAt: now, updatedAt: now, frames: [],
   };
   saveJob(job);
@@ -122,7 +123,7 @@ export async function readFrameJobFrames(id: string) {
 export function resumeInterruptedFrameJobs() {
   let resumed = 0;
   for (const job of listJobs<FrameJob>()) {
-    if (!["queued", "downloading", "extracting"].includes(job.status)) continue;
+    if (job.kind !== "frame" || !["queued", "downloading", "extracting"].includes(job.status)) continue;
     job.status = "queued";
     job.progress = 0;
     job.updatedAt = new Date().toISOString();
