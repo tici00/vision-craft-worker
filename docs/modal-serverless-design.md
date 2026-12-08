@@ -1,4 +1,4 @@
-# Modal serverless worker architecture (design proposal)
+# Modal serverless worker architecture (implementation-ready design)
 
 ## Goal
 
@@ -13,87 +13,108 @@ contract where practical:
 - `GET /render-jobs/:id` reports clip progress and results.
 - `POST /render-jobs/:id/retry` retries failed clips.
 
+## Modal primitives verified against current SDK documentation
+
+- A deployed Modal Function can be looked up by app and function name using
+  `modal.Function.from_name(app_name, function_name)`.
+- `.spawn(...)` starts a remote invocation without waiting and returns a
+  `FunctionCall`.
+- `FunctionCall.object_id` is the execution reference to persist server-side.
+- `modal.FunctionCall.from_id(call_id)` reconstructs the handle in a later
+  request/container.
+- `FunctionCall.get(timeout=0)` polls without waiting. The gateway must map a
+  not-yet-ready result to a non-terminal job status, not a failure.
+- A FastAPI app can be exposed with `@modal.asgi_app()`.
+
+References:
+- https://modal.com/docs/sdk/py/latest/Function
+- https://modal.com/docs/sdk/py/latest/FunctionCall
+- https://modal.com/docs/sdk/py/latest/fastapi_endpoint
+
 ## Proposed execution model
 
-1. A lightweight Modal HTTP gateway authenticates `x-worker-token`, validates
+1. A lightweight Modal FastAPI gateway authenticates `x-worker-token`, validates
    input, and submits a Modal Function call with `.spawn()`.
-2. Modal returns a FunctionCall ID. The gateway stores a mapping from the
-   existing Vision Craft job ID to that Modal call ID and returns HTTP 202.
+2. The gateway returns a job ID plus an opaque Modal FunctionCall ID stored in a
+   durable job record. Never use the FunctionCall ID as authorization.
 3. A separate Modal Function runs one job in an isolated container, using the
    existing Node.js + FFmpeg code packaged in the worker image.
-4. The job function writes outputs to a Modal Volume or object storage and
-   explicitly commits/publishes completed artifacts.
-5. Status requests resolve the FunctionCall ID and poll its result, or read a
-   durable job record. Frame and clip download endpoints read only completed
-   artifacts.
-6. Failed function calls become failed jobs with a safe error summary; retries
-   create a new function call and retain the app's retry semantics.
+4. The function returns a compact result manifest and writes frame/clip
+   artifacts to durable object storage.
+5. Status requests reconstruct the FunctionCall with `FunctionCall.from_id()`
+   and poll using `.get(timeout=0)`, or read the durable job record.
+6. Artifact endpoints read only completed artifacts and preserve the existing
+   response shape.
+7. Failed calls become failed jobs with a safe error summary; retries create a
+   new function call and retain the app's retry semantics.
 
-Modal documents `.spawn()` as returning a FunctionCall handle that can be
-queried later with `.get(timeout=0)` for non-blocking polling. This is a better
-fit for asynchronous processing than running a background queue inside an HTTP
-web-server process.
-
-## Critical design decisions still required
-
-### Durable job state
+## Durable state and artifact storage
 
 A Modal Volume is not a transactional database. Modal requires explicit
-`commit()` after writes and `reload()` before reading changes made by another
-container. Concurrent writes to the same files are last-writer-wins and are
-not a distributed lock. Therefore:
+`commit()` after writes to make changes durable and visible outside the current
+container, and `reload()` before reading changes made by another container.
+Concurrent writes to the same files are not a distributed lock.
 
-- Do not share a mutable JSON job-store file between concurrent job containers.
-- Store immutable per-job records and commit them, or use a transactional
-  database for job metadata.
-- Keep output artifacts immutable and address them by job/clip ID.
-- Consider the existing Supabase database for job metadata and Supabase Storage
-  for final clips, after reviewing current schema and service-role access.
+Preferred approach:
+- Use the existing Supabase database for job metadata, if its current schema
+  can safely store the Modal FunctionCall ID and lifecycle state.
+- Use the existing private Supabase Storage buckets for final artifacts where
+  the worker can upload using a scoped server-side credential.
+- If a Modal Volume is used for intermediate data, commit after each completed
+  job and reload before reads. Do not share one mutable JSON job-store file
+  across concurrent containers.
+- Keep artifacts immutable and address them by job/frame/clip ID.
 
-### Execution and resources
+Inspect the actual Supabase schema and storage policies before implementation.
+Do not assume a new table or service credential exists.
 
-- Start with one Modal function invocation per frame or render job.
+## Execution and resource controls
+
+- Start with one Modal function invocation per frame-extraction job.
 - Bound CPU, memory, execution timeout, input size, and concurrent jobs.
-- Keep FFmpeg serialization only if measurements show it is needed; independent
-  function containers otherwise isolate CPU work.
-- Avoid `min_containers=1` for the processing function so idle compute can scale
-  down. A gateway that scales to zero may return a cold-start delay; the app
-  already polls jobs, so the delay must be handled.
-- Check current Modal limits and pricing before choosing maximum duration or
-  concurrency.
+- Keep the existing FFmpeg queue only if measurements show it is needed;
+  independent function containers otherwise isolate CPU work.
+- Do not set `min_containers=1` for the processing function. Allow idle compute
+  to scale down.
+- A gateway that scales to zero may have cold-start latency. The app already
+  polls jobs; its timeout/retry behavior must accommodate this.
+- Check current Modal limits and pricing before selecting duration or
+  concurrency. The account showed $1 available credit; do not assume conditional
+  promotional credits are available.
 
-### API compatibility
+## API compatibility
 
-- Keep existing request and response shapes while changing only the internal
+- Keep current request and response shapes while changing only the internal
   execution adapter.
-- Preserve idempotency for frame jobs using `requestKey`.
+- Preserve frame-job idempotency through `requestKey`.
 - Preserve clip-level progress and partial failures for render jobs.
 - Keep source URLs short-lived and refresh them through the app's existing retry
   path; never persist signed URLs in logs or public responses.
 - Keep the existing worker token in Modal Secrets, never in source code.
+- Persist FunctionCall IDs server-side; do not expose them as bearer credentials.
 
-### Security and operational requirements
+## Security requirements before public exposure
 
-- Validate redirect destinations and block private/link-local IP ranges to
-  prevent SSRF before public deployment.
-- Do not expose Modal FunctionCall IDs as authorization credentials.
-- Ensure all status and artifact reads are scoped to authenticated job IDs.
+- Validate redirect destinations and block private/link-local IP ranges,
+  including after every redirect, to prevent SSRF.
+- Restrict accepted source URLs to expected Supabase Storage hosts where possible.
+- Scope every status and artifact read to an authenticated job.
+- Do not put Supabase service-role credentials in client-side code or logs.
 - Add tests for duplicate submissions, process termination, retry, concurrent
   jobs, missing artifacts, and stale signed URLs.
-- Add an explicit cost guard: small maximum concurrency, bounded job duration,
-  and no deployment until estimated worst-case and idle costs are reviewed.
 
 ## Migration sequence
 
 1. Keep the current always-on prototype un-deployed and non-production.
-2. Implement a small proof of concept for one frame-extraction job using
-   `.spawn()`, a durable result record, and explicit artifact commit.
-3. Verify job submission, polling, completion, retry, and restart behavior.
-4. Add render-job execution and partial-clip progress.
-5. Integrate the Modal adapter behind a feature flag in the app.
-6. Run end-to-end tests with a short sample video and a longer sample video.
-7. Compare measured credit consumption with the Oracle A1 target.
-8. Only then consider switching the production worker URL.
+2. Inspect the current Supabase schema and storage policies.
+3. Implement a proof of concept for one frame-extraction job using
+   `.spawn()`, a durable result record, and durable artifact storage.
+4. Verify submission, polling, completion, retry, and restart behavior.
+5. Add render-job execution and partial-clip progress.
+6. Integrate the Modal adapter behind a feature flag in the app.
+7. Run end-to-end tests with short and long sample videos.
+8. Compare measured credit consumption with the Oracle A1 target.
+9. Only then consider switching the production worker URL.
 
 ## Not yet implemented
 
