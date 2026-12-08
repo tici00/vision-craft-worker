@@ -7,6 +7,7 @@ import { requireWorkerToken } from "../services/auth.js";
 import { extractAudio, extractVideoFrames, renderClip } from "../services/ffmpeg.js";
 import { downloadVideo } from "../services/download.js";
 import { createRenderJob, getRenderJob, retryFailedClips } from "../services/render-job.js";
+import { createFrameJob, getFrameJob, readFrameJobFrames } from "../services/frame-job.js";
 import { getOutputDir, getUploadDir, getJobTempDir } from "../services/storage-paths.js";
 
 const router = Router();
@@ -78,6 +79,45 @@ router.post("/render-jobs/:id/retry", requireWorkerToken, (req, res) => {
     return res.status(202).json({ ok: true, jobId: job.id, job: publicJob(job) });
   } catch (error) {
     return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : "Falha ao repetir os cortes" });
+  }
+});
+
+router.post("/frame-jobs", requireWorkerToken, (req, res) => {
+  try {
+    const videoUrl = typeof req.body?.videoUrl === "string" ? req.body.videoUrl : "";
+    const intervalSeconds = Number(req.body?.intervalSeconds ?? 30);
+    const maxFrames = Number(req.body?.maxFrames ?? 12);
+    const requestKey = typeof req.body?.requestKey === "string" ? req.body.requestKey : "";
+    const job = createFrameJob(videoUrl, intervalSeconds, maxFrames, requestKey);
+    return res.status(202).json({ ok: true, jobId: job.id, job: {
+      id: job.id, status: job.status, progress: job.progress, error: job.error ?? null,
+      frames: job.status === "completed" ? job.frames : [],
+    }});
+  } catch (error) {
+    return res.status(400).json({ ok: false, error: error instanceof Error ? error.message : "Falha ao criar tarefa visual." });
+  }
+});
+
+router.get("/frame-jobs/:id", requireWorkerToken, (req, res) => {
+  const jobId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  const job = getFrameJob(jobId);
+  if (!job) return res.status(404).json({ ok: false, error: "Tarefa visual não encontrada." });
+  return res.json({ ok: true, job: {
+    id: job.id, status: job.status, progress: job.progress, error: job.error ?? null,
+    frames: job.status === "completed" ? job.frames : [],
+  }});
+});
+
+router.get("/frame-jobs/:id/frames", requireWorkerToken, async (req, res) => {
+  const jobId = Array.isArray(req.params.id) ? req.params.id[0] : req.params.id;
+  try {
+    const frames = await readFrameJobFrames(jobId);
+    return res.json({ ok: true, frames });
+  } catch (error) {
+    const job = getFrameJob(jobId);
+    if (!job) return res.status(404).json({ ok: false, error: "Tarefa visual não encontrada." });
+    if (job.status !== "completed") return res.status(409).json({ ok: false, error: "Frames ainda não estão disponíveis." });
+    return res.status(500).json({ ok: false, error: error instanceof Error ? error.message : "Falha ao ler frames." });
   }
 });
 
