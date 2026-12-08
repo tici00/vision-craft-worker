@@ -13,10 +13,15 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
       - run: npm install
       - run: npm run typecheck
       - run: npm run test
       - run: npm run build
+      - name: Validate Modal deployment definition syntax
+        run: python -m py_compile modal_app.py
       - name: Validate Oracle scripts
         run: bash -n scripts/oracle-setup.sh scripts/oracle-update.sh
 
