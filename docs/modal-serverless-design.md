@@ -15,34 +15,53 @@ contract where practical:
 
 ## Modal primitives verified against current SDK documentation
 
-- A deployed Modal Function can be looked up by app and function name using
+- Look up a deployed Modal Function with
   `modal.Function.from_name(app_name, function_name)`.
 - `.spawn(...)` starts a remote invocation without waiting and returns a
   `FunctionCall`.
-- `FunctionCall.object_id` is the execution reference to persist server-side.
-- `modal.FunctionCall.from_id(call_id)` reconstructs the handle in a later
-  request/container.
-- `FunctionCall.get(timeout=0)` polls without waiting. The gateway must map a
-  not-yet-ready result to a non-terminal job status, not a failure.
-- A FastAPI app can be exposed with `@modal.asgi_app()`.
+- Persist `FunctionCall.object_id` as the execution reference.
+- Reconstruct the handle later with `modal.FunctionCall.from_id(call_id)`.
+- Poll with `FunctionCall.get(timeout=0)`; a pending result maps to a
+  non-terminal job state, not a failure.
+- Expose a FastAPI gateway with `@modal.asgi_app()`.
 
 References:
 - https://modal.com/docs/sdk/py/latest/Function
 - https://modal.com/docs/sdk/py/latest/FunctionCall
 - https://modal.com/docs/sdk/py/latest/fastapi_endpoint
 
+## Existing Supabase integration discovered
+
+The current Supabase project already has a `public.processing_jobs` table with
+these relevant fields:
+
+- `worker_task_id` (text): suitable for storing an opaque Modal FunctionCall ID.
+- `worker_stage` (text), `worker_last_sync_at` (timestamptz), and
+  `worker_payload` (jsonb): available for worker status and result metadata.
+- `status`, `progress`, `current_step`, `steps`, `error_message`,
+  `attempt_count`, and `stage_started_at`: existing lifecycle fields.
+
+The table has RLS enabled with an owner policy that checks ownership through
+`projects.owner_id = auth.uid()`. A server-side worker must use a trusted
+server credential and must never expose that credential to the browser.
+
+The project already has private `source-videos` and `generated-clips` storage
+buckets. Their exact storage policies and service-role access path still need
+review before implementing artifact writes.
+
 ## Proposed execution model
 
 1. A lightweight Modal FastAPI gateway authenticates `x-worker-token`, validates
    input, and submits a Modal Function call with `.spawn()`.
-2. The gateway returns a job ID plus an opaque Modal FunctionCall ID stored in a
-   durable job record. Never use the FunctionCall ID as authorization.
+2. The gateway returns the existing job ID. It stores the Modal FunctionCall ID
+   in the existing server-side job record; never use that ID as authorization.
 3. A separate Modal Function runs one job in an isolated container, using the
    existing Node.js + FFmpeg code packaged in the worker image.
-4. The function returns a compact result manifest and writes frame/clip
-   artifacts to durable object storage.
+4. The function writes immutable frame/clip artifacts to durable object storage
+   and returns a compact result manifest.
 5. Status requests reconstruct the FunctionCall with `FunctionCall.from_id()`
-   and poll using `.get(timeout=0)`, or read the durable job record.
+   and poll using `.get(timeout=0)`, while syncing lifecycle metadata to
+   `processing_jobs`.
 6. Artifact endpoints read only completed artifacts and preserve the existing
    response shape.
 7. Failed calls become failed jobs with a safe error summary; retries create a
@@ -56,16 +75,17 @@ container, and `reload()` before reading changes made by another container.
 Concurrent writes to the same files are not a distributed lock.
 
 Preferred approach:
-- Use the existing Supabase database for job metadata, if its current schema
-  can safely store the Modal FunctionCall ID and lifecycle state.
+- Use the existing `processing_jobs.worker_task_id` for the Modal call ID and
+  `worker_stage` / `worker_payload` for status/result metadata, after checking
+  the app's current writes to avoid field collisions.
 - Use the existing private Supabase Storage buckets for final artifacts where
-  the worker can upload using a scoped server-side credential.
+  the worker can upload using a server-side credential.
 - If a Modal Volume is used for intermediate data, commit after each completed
   job and reload before reads. Do not share one mutable JSON job-store file
   across concurrent containers.
 - Keep artifacts immutable and address them by job/frame/clip ID.
 
-Inspect the actual Supabase schema and storage policies before implementation.
+Inspect storage policies and the current app pipeline before writing data.
 Do not assume a new table or service credential exists.
 
 ## Execution and resource controls
@@ -106,7 +126,8 @@ Do not assume a new table or service credential exists.
 ## Migration sequence
 
 1. Keep the current always-on prototype un-deployed and non-production.
-2. Inspect the current Supabase schema and storage policies.
+2. Inspect the app pipeline's existing use of `worker_task_id` and
+   `worker_payload`, plus the exact Storage policies.
 3. Implement a proof of concept for one frame-extraction job using
    `.spawn()`, a durable result record, and durable artifact storage.
 4. Verify submission, polling, completion, retry, and restart behavior.
