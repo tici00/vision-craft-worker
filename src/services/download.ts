@@ -31,7 +31,7 @@ function validateRemoteUrl(value: string) {
   const configured = allowedHosts();
   const isAllowed = configured.length
     ? configured.some((host) => hostname === host)
-    : DEFAULT_ALLOWED_SUFFIXES.some((suffix) => hostname.endsWith(`.${suffix}));
+    : DEFAULT_ALLOWED_SUFFIXES.some((suffix) => hostname.endsWith(`.${suffix}`));
   if (!isAllowed) throw new Error("O host do vídeo não está na lista de origens permitidas.");
   return url;
 }
