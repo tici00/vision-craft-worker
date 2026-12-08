@@ -5,6 +5,7 @@ import { downloadVideo } from "./download.js";
 import { extractVideoFrames } from "./ffmpeg.js";
 import { findJob, listJobs, saveJob, updateJob } from "./job-store.js";
 import { getJobTempDir, getOutputDir } from "./storage-paths.js";
+import { enqueueWorkerTask } from "./task-queue.js";
 
 type FrameJobStatus = "queued" | "downloading" | "extracting" | "completed" | "failed";
 type FrameRecord = { fileName: string; timestampSeconds: number };
@@ -23,8 +24,6 @@ type FrameJob = {
   error?: string;
 };
 
-let frameQueue = Promise.resolve();
-
 function frameDir(id: string) {
   return path.join(getOutputDir(), "frame-jobs", id);
 }
@@ -40,7 +39,7 @@ function publicFrameJob(job: FrameJob) {
 }
 
 function enqueue(job: FrameJob, videoUrl: string) {
-  frameQueue = frameQueue.catch(() => {}).then(() => processFrameJob(job, videoUrl));
+  void enqueueWorkerTask(() => processFrameJob(job, videoUrl));
 }
 
 export function getFrameJob(id: string) {
