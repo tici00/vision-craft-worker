@@ -11,6 +11,7 @@ type FrameRecord = { fileName: string; timestampSeconds: number };
 type FrameJob = {
   id: string;
   requestKey: string;
+  sourceUrl: string;
   status: FrameJobStatus;
   progress: number;
   intervalSeconds: number;
@@ -68,7 +69,7 @@ export function createFrameJob(
 
   const now = new Date().toISOString();
   const job: FrameJob = {
-    id: uuid(), requestKey, status: "queued", progress: 0,
+    id: uuid(), requestKey, sourceUrl: parsed.toString(), status: "queued", progress: 0,
     intervalSeconds, maxFrames, createdAt: now, updatedAt: now, frames: [],
   };
   saveJob(job);
@@ -126,8 +127,7 @@ export function resumeInterruptedFrameJobs() {
     job.progress = 0;
     job.updatedAt = new Date().toISOString();
     updateJob(job);
-    // Source URLs are deliberately not persisted in job records. Interrupted
-    // frame jobs are left queued for the app to recreate with a fresh signed URL.
+    if (job.sourceUrl) enqueue(job, job.sourceUrl);
     resumed += 1;
   }
   return resumed;
