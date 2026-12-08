@@ -13,20 +13,27 @@ zero could interrupt an FFmpeg task after the API has accepted it.
 
 An always-on container consumes compute credits even while idle. **Do not deploy
 this prototype until its expected credit consumption has been reviewed.** The
-initial $1 credit shown in the workspace is only a small test allowance, not a
-monthly free-hosting guarantee. Modal Model API token usage is separate from
-compute credits.
+workspace currently showed $1 in available credits and $29 conditional on adding
+a payment method; do not assume those conditional credits are available. Modal
+Model API usage is separate from compute credits.
 
 ## Modal resources
 
 - App: `vision-craft-worker`
 - Image: built from the repository's existing `Dockerfile`
 - Container: 2 CPUs, 4 GiB RAM, one replica
-- Persistent Volume: `vision-craft-worker-data`, mounted at `/var/data`
+- Modal Volume: `vision-craft-worker-data`, mounted at `/var/data`
 - Worker data directory: `/var/data`
 - HTTP port: `10000`
 
-The Volume stores job records and generated outputs across container restarts.
+**Persistence is not production-ready in this prototype.** Modal Volumes require
+explicit commits for writes to become durable and visible outside the container.
+The current Node job store writes files but does not call the Modal Volume commit
+API. The health endpoint's `persistence.enabled` field only confirms that the
+directory is writable; it does not verify that Volume changes have been
+committed. Do not rely on this prototype to preserve job state across container
+restarts until commit handling and recovery tests are implemented.
+
 Temporary downloads remain under `/tmp/vision-craft`.
 
 ## One-time dashboard setup
@@ -63,8 +70,9 @@ Then verify the generated Modal URL:
 curl https://YOUR-MODAL-WORKER-URL/health
 ```
 
-The health response must report `ok: true`, the FFmpeg version, and
-`persistence.enabled: true`.
+The health response must report `ok: true` and an FFmpeg version. The current
+`persistence.enabled` value is only a writable-directory check, not a
+durability guarantee.
 
 ## Stop / remove
 
@@ -77,9 +85,10 @@ its contents are no longer needed.
 
 - Single replica only; no horizontal scaling.
 - The in-process queue is not a distributed queue.
-- A container restart can interrupt an active FFmpeg process. Persisted job
-  records allow startup recovery, but the source URL may expire and require the
-  app to retry with a fresh signed URL.
+- Modal Volume commit handling is not implemented; durable persistence is not
+  yet guaranteed.
+- A container restart can interrupt an active FFmpeg process. Startup recovery
+  requires committed job records and a fresh signed source URL.
 - The worker's download redirect handling and SSRF protections still need a
   dedicated security review before exposing the endpoint publicly.
 - This prototype has not been deployed or runtime-tested against a Modal account.
