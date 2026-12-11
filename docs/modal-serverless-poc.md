@@ -17,7 +17,7 @@ of running containers.
 - The task reuses the worker's existing TypeScript downloader and FFmpeg
   extraction functions; the worker's HTTPS/host/redirect validation therefore
   remains in the execution path.
-- The task returns at most 12 frames and rejects results exceeding 8 MiB of
+- The task returns at most 12 frames and rejects results exceeding 6 MiB of
   raw JPEG bytes. The output travels through the Modal FunctionCall result;
   it does not depend on a local container filesystem or an uncommitted Volume.
 
