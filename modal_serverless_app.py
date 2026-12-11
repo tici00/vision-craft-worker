@@ -41,7 +41,7 @@ def extract_frames_task(video_url: str, interval_seconds: int, max_frames: int):
         "videoUrl": video_url,
         "intervalSeconds": interval_seconds,
         "maxFrames": max_frames,
-        "maxResultBytes": 8 * 1024 * 1024,
+        "maxResultBytes": 6 * 1024 * 1024,
     }
     result = subprocess.run(
         ["node", "/app/dist/cli/modal-frame-job.js"],
