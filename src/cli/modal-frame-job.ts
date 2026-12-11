@@ -11,6 +11,9 @@ type Input = {
 };
 
 async function main() {
+  // Existing worker services log progress to stdout; keep the CLI's stdout
+  // reserved for its single machine-readable JSON result.
+  console.log = (...args: unknown[]) => console.error(...args);
   let raw = "";
   for await (const chunk of process.stdin) raw += chunk;
   const input = JSON.parse(raw) as Input;
@@ -41,7 +44,7 @@ async function main() {
         data: bytes.toString("base64"),
       };
     }));
-    const maxResultBytes = input.maxResultBytes ?? 8 * 1024 * 1024;
+    const maxResultBytes = input.maxResultBytes ?? 6 * 1024 * 1024;
     if (totalBytes > maxResultBytes) {
       throw new Error("Resultado excede o limite de transporte configurado para o protótipo.");
     }
