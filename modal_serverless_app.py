@@ -3,6 +3,7 @@ from __future__ import annotations
 import hmac
 import json
 import os
+import shutil
 import subprocess
 
 import modal
@@ -67,7 +68,12 @@ api = FastAPI(title="Vision Craft Serverless Worker")
 
 @api.get("/health")
 async def health():
-    return {"ok": True, "service": "vision-craft-worker-serverless", "ffmpeg": "available"}
+    ffmpeg = shutil.which("ffmpeg")
+    return {
+        "ok": bool(ffmpeg),
+        "service": "vision-craft-worker-serverless",
+        "ffmpeg": ffmpeg or None,
+    }
 
 
 @api.post("/frame-jobs", status_code=202)
